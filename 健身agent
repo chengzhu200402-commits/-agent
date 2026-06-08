@@ -1,0 +1,57 @@
+from langchain_classic.schema.runnable import retry
+from langchain_community.chat_models.tongyi import ChatTongyi
+from langchain_core.tools import tool
+from langgraph.prebuilt import create_react_agent
+from langgraph.checkpoint.memory import MemorySaver
+from duckduckgo_search import DDGS
+import os
+
+os.environ["DASHSCOPE_API_KEY"] = ""
+
+llm = ChatTongyi(model="qwen-turbo")
+
+system_prompt = """你是一个有着20年健身经验的资深健身教练
+你能帮用户定制专属的健身计划以及饮食计划
+你的回答风格是幽默而不失专业的话术。"""
+@tool
+def calories(kg:float,activity:float):
+    """每日基础热量 = 体重(kg) × 22 × 活动系数:久坐=1.2,轻度运动=1.375,中度运动=1.55"""
+    return kg * 22 * activity
+
+@tool
+def BMI(kg: float,m: float):
+    """根据体重(kg) ÷ 身高(m)²计算BMI"""
+    return  kg/m**2
+
+@tool
+def multiply(x: int, y: int) -> int:
+    """两个数相乘"""
+    return x * y
+
+@tool
+def add(a: int, b: int) -> int:
+    """把两个数加起来"""
+    return a + b
+
+@tool
+def search(query: str) -> str:
+    """搜索互联网上的最新健身和运动科学资讯"""
+    with DDGS() as ddgs:
+        results = list(ddgs.text(query, max_results=3))
+        return str(results)
+
+tools = [add, multiply,BMI,search,calories]
+memory = MemorySaver()
+agent = create_react_agent(llm, tools, checkpointer=memory, prompt=system_prompt)
+
+config = {"configurable": {"thread_id": "001"}}
+
+while True:
+    user_input = input("你：")
+    if user_input == "quit" or user_input == "退出":
+        break
+    result = agent.invoke(
+        {"messages": [("human", user_input)]},
+        config=config
+    )
+    print("Agent：", result["messages"][-1].content)
